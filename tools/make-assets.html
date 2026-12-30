@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>캐릭터 이미지 제작 도구</title>
+  <style>
+    body {
+      font: 15px system-ui;
+      background: #f4f6f8;
+      color: #203044;
+      padding: 20px
+    }
+
+    #out {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px
+    }
+
+    section {
+      background: white;
+      border: 1px solid #ccd6df;
+      border-radius: 10px;
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+      align-content: start
+    }
+
+    canvas {
+      image-rendering: pixelated;
+      max-width: 100%;
+      width: 192px;
+      background: repeating-conic-gradient(#e6e6e6 0% 25%, #fff 0% 50%) 0/16px 16px
+    }
+
+    a {
+      background: #176b59;
+      color: white;
+      padding: 8px;
+      text-align: center;
+      border-radius: 5px;
+      text-decoration: none
+    }
+  </style>
+</head>
+
+<body>
+  <h1>교육용 오리지널 캐릭터</h1>
+  <p>PNG 저장 버튼으로 각 파일을 다운로드한다. 체크 무늬는 투명 영역을 나타내는 표시이다.</p>
+  <div id="out"></div>
+  <script>
+    const out = document.querySelector('#out');
+    function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+    function hero(g, x, y, dir, f) {
+      g.save(); g.translate(x, y);
+      const r = (a, b, w, h, col) => { g.fillStyle = col; g.fillRect(a, b, w, h); };
+      const step = [0, 2, 0, -2][f], swing = [0, 2, 0, -2][f];
+      r(15, 5, 18, 3, '#3b312d'); r(12, 8, 24, 14, '#3b312d');
+      r(14, 10, 20, 13, '#e7b38b');
+      if (dir === 3) { r(12, 8, 24, 15, '#513931'); r(15, 9, 18, 3, '#79503b'); }
+      else if (dir === 1) { r(15, 15, 3, 3, '#243046'); r(29, 10, 5, 9, '#513931'); }
+      else if (dir === 2) { r(30, 15, 3, 3, '#243046'); r(14, 10, 5, 9, '#513931'); }
+      else { r(17, 15, 3, 3, '#243046'); r(28, 15, 3, 3, '#243046'); r(20, 20, 8, 2, '#b86b5d'); }
+      r(15, 23, 18, 13, '#245a58'); r(17, 24, 14, 10, '#398b78');
+      if (dir === 3) { r(19, 23, 10, 8, '#b08145'); } else { r(16, 32, 16, 3, '#795035'); r(22, 31, 4, 4, '#f6c76d'); }
+      r(10, 24 + swing, 5, 11, '#e7b38b'); r(33, 24 - swing, 5, 11, '#e7b38b');
+      r(16, 36, 7, 7 + step, '#34445c'); r(25, 36, 7, 7 - step, '#34445c');
+      r(15, 42 + step, 9, 3, '#493629'); r(24, 42 - step, 9, 3, '#493629');
+      g.restore();
+    }
+    const single = canvas(48, 48); hero(single.getContext('2d'), 0, 0, 0, 0);
+    const sheet = canvas(192, 192); const s = sheet.getContext('2d');
+    for (let d = 0; d < 4; d++)for (let f = 0; f < 4; f++)hero(s, f * 48, d * 48, d, f);
+    const field = canvas(640, 400); const bg = field.getContext('2d');
+    bg.fillStyle = '#70a86f'; bg.fillRect(0, 0, 640, 400);
+    for (let y = 0; y < 400; y += 20)for (let x = 0; x < 640; x += 20) {
+      bg.fillStyle = (x / 20 + y / 20) % 2 ? '#73ad72' : '#6ca36c'; bg.fillRect(x, y, 20, 20);
+    }
+    bg.fillStyle = '#d8bd85'; bg.fillRect(0, 165, 640, 70); bg.fillRect(285, 0, 70, 400);
+    bg.fillStyle = '#c5a873'; for (let x = 0; x < 640; x += 40)bg.fillRect(x, 198, 16, 3);
+    function part(w, h, fn) { const c = canvas(w, h); fn(c.getContext('2d')); return c; }
+    const head = part(24, 22, c => { c.fillStyle = '#513931'; c.fillRect(0, 0, 24, 14); c.fillStyle = '#e7b38b'; c.fillRect(2, 7, 20, 15); c.fillStyle = '#243046'; c.fillRect(5, 12, 3, 3); c.fillRect(16, 12, 3, 3); });
+    const body = part(22, 20, c => { c.fillStyle = '#245a58'; c.fillRect(0, 0, 22, 20); c.fillStyle = '#398b78'; c.fillRect(3, 2, 16, 13); c.fillStyle = '#795035'; c.fillRect(0, 15, 22, 4); });
+    const arm = part(7, 19, c => { c.fillStyle = '#398b78'; c.fillRect(0, 0, 7, 7); c.fillStyle = '#e7b38b'; c.fillRect(0, 7, 7, 12); });
+    const leg = part(9, 19, c => { c.fillStyle = '#34445c'; c.fillRect(1, 0, 7, 15); c.fillStyle = '#493629'; c.fillRect(0, 14, 9, 5); });
+    const files = [['hero.png', single], ['hero-walk.png', sheet], ['field.png', field],
+    ['head.png', head], ['body.png', body], ['arm.png', arm], ['leg.png', leg]];
+    for (const [name, c] of files) {
+      const card = document.createElement('section');
+      const title = document.createElement('strong'); title.textContent = name + ' · ' + c.width + '×' + c.height;
+      const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = name;
+      a.textContent = 'PNG 저장'; card.append(title, c, a); out.append(card);
+    }
+  </script>
+</body>
+
+</html>
