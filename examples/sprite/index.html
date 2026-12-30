@@ -1,15 +1,22 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sprite Example</title>
-  <link rel="stylesheet" href="./style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>스프라이트 실습</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
 </head>
+
 <body>
   <main>
-    <h1>스프라이트 시트 예제</h1>
+    <a href="../../index.html">← 실습 목록</a>
+    <h1>스프라이트 실습</h1>
+    <p>이동 실습에서는 화면을 클릭한 뒤 방향키 또는 WASD를 사용하세요.</p>
+    <canvas id="scene" width="640" height="400" tabindex="0" aria-label="스프라이트 화면"></canvas>
+    <p id="status" role="status">이미지 불러오는 중</p>
   </main>
-  <script src="./script.js"></script>
 </body>
+
 </html>

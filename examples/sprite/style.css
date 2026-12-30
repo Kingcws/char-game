@@ -1,10 +1,30 @@
 * {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
 body {
-  font-family: system-ui, -apple-system, sans-serif;
-  padding: 24px;
+  margin: 0;
+  background: #edf4f0;
+  color: #24382b;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 760px;
+  padding: 20px;
+  margin: auto;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  background: #a6ce8d;
+  border: 2px solid #41684c;
+  image-rendering: pixelated;
+}
+
+canvas:focus {
+  outline: 3px solid #e0a43b;
 }
