@@ -1,30 +1,32 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ko">
 
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PNG 이미지 이동</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="script.js" defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PNG 이미지 이동 - 기본 로딩</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 
 <body>
-  <main>
-    <a class="back-link" href="../../index.html">← 실습 목록</a>
-    <h1>PNG 캐릭터 연습</h1>
-    <p>48×48 원본 PNG 캐릭터를 96×96 크기로 표시하고 투명 배경과 로딩 상태를 확인합니다.</p>
-    <div id="stage" tabindex="0" aria-label="캐릭터 실습 영역">
-      <img
-        id="hero"
-        src="../../assets/characters/hero.png"
-        width="96"
-        height="96"
-        alt="모험가 캐릭터"
-      >
-    </div>
-    <p id="status" role="status">이미지를 불러오는 중입니다...</p>
+  <main class="panel">
+    <header class="header">
+      <a class="back-link" href="../../index.html">← 메인 메뉴</a>
+      <h1>PNG 캐릭터 로딩 확인</h1>
+      <p class="desc">원본 48×48 PNG를 96×96 크기로 표시합니다.</p>
+    </header>
+
+    <section class="preview-stage" aria-label="캐릭터 미리보기">
+      <img id="hero-img" class="hero-sprite" src="../../assets/characters/hero.png" alt="Hero 캐릭터" width="96"
+        height="96" />
+    </section>
+
+    <p id="load-status" class="status" role="status" aria-live="polite">
+      hero.png 로딩 중...
+    </p>
   </main>
+
+  <script src="script.js"></script>
 </body>
 
 </html>

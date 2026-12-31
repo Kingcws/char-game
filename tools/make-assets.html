@@ -81,13 +81,7 @@
     }
     bg.fillStyle = '#d8bd85'; bg.fillRect(0, 165, 640, 70); bg.fillRect(285, 0, 70, 400);
     bg.fillStyle = '#c5a873'; for (let x = 0; x < 640; x += 40)bg.fillRect(x, 198, 16, 3);
-    function part(w, h, fn) { const c = canvas(w, h); fn(c.getContext('2d')); return c; }
-    const head = part(24, 22, c => { c.fillStyle = '#513931'; c.fillRect(0, 0, 24, 14); c.fillStyle = '#e7b38b'; c.fillRect(2, 7, 20, 15); c.fillStyle = '#243046'; c.fillRect(5, 12, 3, 3); c.fillRect(16, 12, 3, 3); });
-    const body = part(22, 20, c => { c.fillStyle = '#245a58'; c.fillRect(0, 0, 22, 20); c.fillStyle = '#398b78'; c.fillRect(3, 2, 16, 13); c.fillStyle = '#795035'; c.fillRect(0, 15, 22, 4); });
-    const arm = part(7, 19, c => { c.fillStyle = '#398b78'; c.fillRect(0, 0, 7, 7); c.fillStyle = '#e7b38b'; c.fillRect(0, 7, 7, 12); });
-    const leg = part(9, 19, c => { c.fillStyle = '#34445c'; c.fillRect(1, 0, 7, 15); c.fillStyle = '#493629'; c.fillRect(0, 14, 9, 5); });
-    const files = [['hero.png', single], ['hero-walk.png', sheet], ['field.png', field],
-    ['head.png', head], ['body.png', body], ['arm.png', arm], ['leg.png', leg]];
+    const files = [['hero.png', single], ['hero-walk.png', sheet], ['field.png', field]];
     for (const [name, c] of files) {
       const card = document.createElement('section');
       const title = document.createElement('strong'); title.textContent = name + ' · ' + c.width + '×' + c.height;

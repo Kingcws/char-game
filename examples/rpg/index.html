@@ -3,13 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RPG Example</title>
-  <link rel="stylesheet" href="./style.css" />
+  <title>2D RPG 이동 - 6열 캐릭터 시트</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main>
-    <h1>RPG 캐릭터 예제</h1>
+  <main class="panel">
+    <header class="header">
+      <a class="back-link" href="../../index.html">← 메인 메뉴</a>
+      <h1>2D RPG 이동 (6열 시트)</h1>
+      <p class="desc">방향키 또는 WASD로 4방향 이동합니다. (원본 32×32 → 출력 96×96)</p>
+    </header>
+
+    <canvas
+      id="rpg-canvas"
+      width="640"
+      height="400"
+      aria-label="2D RPG 캔버스"
+    ></canvas>
+
+    <p id="rpg-status" class="status" role="status" aria-live="polite">
+      hero-walk-custom.png 로딩 중...
+    </p>
   </main>
-  <script src="./script.js"></script>
+
+  <script src="script.js"></script>
 </body>
 </html>

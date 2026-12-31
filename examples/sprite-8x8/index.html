@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>8×8 스프라이트 액션 실습</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 720px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      text-align: center;
+    }
+
+    .header {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .back-link {
+      align-self: flex-start;
+      color: #38bdf8;
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 0.2rem;
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    h1 {
+      font-size: 1.35rem;
+    }
+
+    .desc {
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+
+    #action-canvas {
+      width: 640px;
+      max-width: 100%;
+      height: auto;
+      aspect-ratio: 640 / 400;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      background: #1b4332;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .controls-hint {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      font-size: 0.86rem;
+      color: #cbd5e1;
+    }
+
+    .key-badge {
+      padding: 0.35rem 0.7rem;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid #334155;
+    }
+
+    .status {
+      width: 100%;
+      padding: 0.7rem 0.9rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      background: #0f172a;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+    }
+
+    .status.is-success {
+      color: #86efac;
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+
+    .status.is-error {
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <header class="header">
+      <a class="back-link" href="../../index.html">← 메인 메뉴</a>
+      <h1>8×8 스프라이트 액션 실습</h1>
+      <p class="desc">256×256 (8열×8행, 한 칸 32×32) 시트로 이동·점프·칼질을 시현합니다.</p>
+    </header>
+
+    <canvas id="action-canvas" width="640" height="400" aria-label="8x8 액션 캔버스"></canvas>
+
+    <div class="controls-hint">
+      <span class="key-badge">방향키 (← ↑ → ↓): 이동</span>
+      <span class="key-badge">Space: 점프</span>
+      <span class="key-badge">A: 칼질</span>
+    </div>
+
+    <p id="status" class="status" role="status" aria-live="polite">
+      hero-8x8-action.png 로딩 중...
+    </p>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('action-canvas');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+
+    const SHEET_SRC = '../../assets/sprites/hero-8x8-action.png';
+    const BG_SRC = '../../assets/backgrounds/field.png';
+    const EXPECTED_SIZE = 256;
+    const CELL = 32;
+    const DRAW_SIZE = 96;
+    const MOVE_SPEED = 190;
+
+    // 8x8 행 매핑
+    const WALK_ROW = { down: 0, left: 1, right: 2, up: 3 };
+    const JUMP_ROW = 4;
+    const SLASH_ROW = { down: 5, right: 6, left: 6, up: 7 };
+
+    const sheetImg = new Image();
+    const bgImg = new Image();
+
+    let isSheetReady = false;
+    let isBgReady = false;
+
+    let x = Math.floor((canvas.width - DRAW_SIZE) / 2);
+    let y = Math.floor((canvas.height - DRAW_SIZE) / 2);
+    let dir = 'down';
+
+    // 걷기 애니메이션
+    let walkFrame = 0;
+    let walkTimer = 0;
+
+    // 점프 상태 (Space)
+    let isJumping = false;
+    let jumpTimer = 0;
+    const JUMP_DURATION = 0.56; // 8프레임 * 70ms
+
+    // 칼질 상태 (A)
+    let isSlashing = false;
+    let slashTimer = 0;
+    const SLASH_DURATION = 0.40; // 8프레임 * 50ms
+
+    let lastTime = 0;
+    const keys = new Set();
+
+    function mapArrowDir(event) {
+      if (event.key === 'ArrowUp') return 'up';
+      if (event.key === 'ArrowDown') return 'down';
+      if (event.key === 'ArrowLeft') return 'left';
+      if (event.key === 'ArrowRight') return 'right';
+      return null;
+    }
+
+    function getMoveVec() {
+      let dx = 0;
+      let dy = 0;
+      if (keys.has('up')) dy -= 1;
+      if (keys.has('down')) dy += 1;
+      if (keys.has('left')) dx -= 1;
+      if (keys.has('right')) dx += 1;
+      return { dx, dy };
+    }
+
+    function drawBackground() {
+      if (isBgReady) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+      } else {
+        ctx.fillStyle = '#1b4332';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function update(dt) {
+      if (!isSheetReady) return;
+
+      const { dx, dy } = getMoveVec();
+      const isMoving = dx !== 0 || dy !== 0;
+
+      if (isMoving) {
+        if (Math.abs(dx) >= Math.abs(dy) && dx !== 0) {
+          dir = dx < 0 ? 'left' : 'right';
+        } else if (dy !== 0) {
+          dir = dy < 0 ? 'up' : 'down';
+        }
+
+        const len = Math.hypot(dx, dy);
+        x += (dx / len) * MOVE_SPEED * dt;
+        y += (dy / len) * MOVE_SPEED * dt;
+
+        x = Math.max(0, Math.min(canvas.width - DRAW_SIZE, x));
+        y = Math.max(0, Math.min(canvas.height - DRAW_SIZE, y));
+
+        walkTimer += dt;
+        if (walkTimer >= 0.09) {
+          walkTimer %= 0.09;
+          walkFrame = (walkFrame + 1) % 8;
+        }
+      } else {
+        walkFrame = 0;
+        walkTimer = 0;
+      }
+
+      if (isJumping) {
+        jumpTimer += dt;
+        if (jumpTimer >= JUMP_DURATION) {
+          isJumping = false;
+          jumpTimer = 0;
+        }
+      }
+
+      if (isSlashing) {
+        slashTimer += dt;
+        if (slashTimer >= SLASH_DURATION) {
+          isSlashing = false;
+          slashTimer = 0;
+        }
+      }
+    }
+
+    function render() {
+      drawBackground();
+      if (!isSheetReady) return;
+
+      let row = WALK_ROW[dir];
+      let col = walkFrame;
+      let flipX = false;
+      let jumpOffset = 0;
+      let actionLabel = getMoveVec().dx !== 0 || getMoveVec().dy !== 0 ? '이동' : '대기';
+
+      if (isJumping) {
+        const progress = Math.min(0.999, jumpTimer / JUMP_DURATION);
+        jumpOffset = Math.sin(progress * Math.PI) * 42;
+      }
+
+      if (isSlashing) {
+        const progress = Math.min(0.999, slashTimer / SLASH_DURATION);
+        row = SLASH_ROW[dir];
+        col = Math.floor(progress * 8);
+        flipX = dir === 'left';
+        actionLabel = '칼질(A)';
+      } else if (isJumping) {
+        const progress = Math.min(0.999, jumpTimer / JUMP_DURATION);
+        row = JUMP_ROW;
+        col = Math.floor(progress * 8);
+        actionLabel = '점프(Space)';
+      }
+
+      const drawX = Math.round(x);
+      const drawY = Math.round(y);
+
+      // 바닥 그림자
+      ctx.save();
+      const shadowScale = Math.max(0.55, 1 - jumpOffset / 80);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(
+        drawX + DRAW_SIZE / 2,
+        drawY + DRAW_SIZE - 8,
+        24 * shadowScale,
+        8 * shadowScale,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.restore();
+
+      // 8x8 시트에서 해당 셀 그리기
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(drawX + DRAW_SIZE / 2, drawY - Math.round(jumpOffset) + DRAW_SIZE / 2);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(
+        sheetImg,
+        col * CELL,
+        row * CELL,
+        CELL,
+        CELL,
+        -DRAW_SIZE / 2,
+        -DRAW_SIZE / 2,
+        DRAW_SIZE,
+        DRAW_SIZE
+      );
+      ctx.restore();
+
+      statusEl.textContent = `${actionLabel} | 방향: ${dir} | 시트 셀 (${col}열, ${row}행) | 좌표 (${drawX}, ${drawY})`;
+    }
+
+    function loop(timestamp) {
+      const dt = lastTime ? Math.min(0.05, (timestamp - lastTime) / 1000) : 0;
+      lastTime = timestamp;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    document.addEventListener('keydown', (event) => {
+      const arrowDir = mapArrowDir(event);
+      if (arrowDir) {
+        event.preventDefault();
+        keys.add(arrowDir);
+        return;
+      }
+
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!isJumping && isSheetReady) {
+          isJumping = true;
+          jumpTimer = 0;
+        }
+        return;
+      }
+
+      if (event.code === 'KeyA' || event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        if (!isSlashing && isSheetReady) {
+          isSlashing = true;
+          slashTimer = 0;
+        }
+      }
+    });
+
+    document.addEventListener('keyup', (event) => {
+      const arrowDir = mapArrowDir(event);
+      if (arrowDir) keys.delete(arrowDir);
+    });
+
+    window.addEventListener('blur', () => keys.clear());
+
+    bgImg.addEventListener('load', () => {
+      isBgReady = true;
+      render();
+    });
+
+    sheetImg.addEventListener('load', () => {
+      if (sheetImg.naturalWidth !== EXPECTED_SIZE || sheetImg.naturalHeight !== EXPECTED_SIZE) {
+        isSheetReady = false;
+        statusEl.classList.remove('is-success');
+        statusEl.classList.add('is-error');
+        statusEl.textContent = `시트 크기 오류: 예상 ${EXPECTED_SIZE}×${EXPECTED_SIZE}, 실제 ${sheetImg.naturalWidth}×${sheetImg.naturalHeight}`;
+        return;
+      }
+      isSheetReady = true;
+      statusEl.classList.remove('is-error');
+      statusEl.classList.add('is-success');
+      render();
+    });
+
+    sheetImg.addEventListener('error', () => {
+      isSheetReady = false;
+      statusEl.classList.remove('is-success');
+      statusEl.classList.add('is-error');
+      statusEl.textContent = `이미지 로딩 실패: ${SHEET_SRC} 파일을 확인하세요.`;
+    });
+
+    bgImg.src = BG_SRC;
+    sheetImg.src = SHEET_SRC;
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

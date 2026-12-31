@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>외부 모델 키보드 이동 실습</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 700px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      text-align: center;
+    }
+
+    .header {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .back-link {
+      align-self: flex-start;
+      color: #38bdf8;
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 0.2rem;
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    h1 {
+      font-size: 1.35rem;
+    }
+
+    .desc {
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+
+    #move-canvas {
+      width: 640px;
+      max-width: 100%;
+      height: auto;
+      aspect-ratio: 640 / 400;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      background: #14532d;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .status {
+      width: 100%;
+      padding: 0.7rem 0.9rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      background: #0f172a;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+    }
+
+    .status.is-success {
+      color: #86efac;
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+
+    .status.is-error {
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <header class="header">
+      <a class="back-link" href="../../index.html">← 메인 메뉴</a>
+      <h1>external-model.png 키보드 이동 실습</h1>
+      <p class="desc">방향키 또는 WASD를 누르면 192×152 (32×38) 시트 프레임으로 이동합니다.</p>
+    </header>
+
+    <canvas id="move-canvas" width="640" height="400" aria-label="외부 모델 이동 캔버스"></canvas>
+
+    <p id="status" class="status" role="status" aria-live="polite">
+      external-model.png 로딩 중...
+    </p>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('move-canvas');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+
+    const SHEET_SRC = '../../assets/sprites/external-model.png';
+    const EXPECTED_W = 192;
+    const EXPECTED_H = 152;
+    const CELL_W = 32;
+    const CELL_H = 38;
+    const SCALE = 3;
+    const DRAW_W = CELL_W * SCALE;
+    const DRAW_H = CELL_H * SCALE;
+    const MOVE_SPEED = 180;
+    const FRAME_MS = 140;
+
+    // external-model.png 실제 배치에 맞춘 방향별 대기/걷기 프레임 [col, row]
+    const ANIM = {
+      down:  { idle: [0, 0], walk: [[1, 0], [2, 0], [3, 0], [5, 0]] },
+      right: { idle: [0, 1], walk: [[1, 1], [2, 1], [0, 1]] },
+      up:    { idle: [0, 2], walk: [[1, 2], [2, 2], [0, 2]] },
+      left:  { idle: [0, 3], walk: [[1, 3], [2, 3], [3, 3], [5, 3]] },
+    };
+
+    const sheetImg = new Image();
+    let isReady = false;
+    let x = Math.floor((canvas.width - DRAW_W) / 2);
+    let y = Math.floor((canvas.height - DRAW_H) / 2);
+    let direction = 'down';
+    let walkIdx = 0;
+    let walkTimer = 0;
+    let lastTime = 0;
+
+    const keys = new Set();
+
+    function mapKeyToDir(event) {
+      const k = event.key.toLowerCase();
+      const c = event.code;
+      if (k === 'arrowup' || k === 'w' || c === 'KeyW') return 'up';
+      if (k === 'arrowdown' || k === 's' || c === 'KeyS') return 'down';
+      if (k === 'arrowleft' || k === 'a' || c === 'KeyA') return 'left';
+      if (k === 'arrowright' || k === 'd' || c === 'KeyD') return 'right';
+      return null;
+    }
+
+    function getActiveDir() {
+      if (keys.has('up')) return 'up';
+      if (keys.has('down')) return 'down';
+      if (keys.has('left')) return 'left';
+      if (keys.has('right')) return 'right';
+      return null;
+    }
+
+    function drawBackground() {
+      ctx.fillStyle = '#1b4332';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < canvas.width; gx += 32) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, canvas.height);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy < canvas.height; gy += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(canvas.width, gy);
+        ctx.stroke();
+      }
+    }
+
+    function update(dt) {
+      if (!isReady) return;
+      const activeDir = getActiveDir();
+      if (activeDir) {
+        direction = activeDir;
+        const dist = MOVE_SPEED * dt;
+        if (activeDir === 'up') y -= dist;
+        if (activeDir === 'down') y += dist;
+        if (activeDir === 'left') x -= dist;
+        if (activeDir === 'right') x += dist;
+
+        x = Math.max(0, Math.min(canvas.width - DRAW_W, x));
+        y = Math.max(0, Math.min(canvas.height - DRAW_H, y));
+
+        walkTimer += dt * 1000;
+        if (walkTimer >= FRAME_MS) {
+          walkTimer %= FRAME_MS;
+          walkIdx = (walkIdx + 1) % ANIM[direction].walk.length;
+        }
+      } else {
+        walkIdx = 0;
+        walkTimer = 0;
+      }
+    }
+
+    function render() {
+      drawBackground();
+      if (!isReady) return;
+
+      const isMoving = getActiveDir() !== null;
+      const frames = ANIM[direction].walk;
+      const [col, row] = isMoving ? frames[walkIdx % frames.length] : ANIM[direction].idle;
+
+      const sx = col * CELL_W;
+      const sy = row * CELL_H;
+      const dx = Math.round(x);
+      const dy = Math.round(y);
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sheetImg, sx, sy, CELL_W, CELL_H, dx, dy, DRAW_W, DRAW_H);
+
+      const stateLabel = isMoving ? '걷기' : '대기';
+      statusEl.textContent = `${direction} ${stateLabel} | 프레임 (${col}열, ${row}행) | 좌표 (${dx}, ${dy})`;
+    }
+
+    function loop(timestamp) {
+      const dt = lastTime ? Math.min(0.05, (timestamp - lastTime) / 1000) : 0;
+      lastTime = timestamp;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    sheetImg.addEventListener('load', () => {
+      if (sheetImg.naturalWidth !== EXPECTED_W || sheetImg.naturalHeight !== EXPECTED_H) {
+        isReady = false;
+        statusEl.classList.remove('is-success');
+        statusEl.classList.add('is-error');
+        statusEl.textContent = `시트 크기 오류: 예상 ${EXPECTED_W}×${EXPECTED_H}, 실제 ${sheetImg.naturalWidth}×${sheetImg.naturalHeight}`;
+        return;
+      }
+      isReady = true;
+      statusEl.classList.remove('is-error');
+      statusEl.classList.add('is-success');
+      render();
+    });
+
+    sheetImg.addEventListener('error', () => {
+      isReady = false;
+      statusEl.classList.remove('is-success');
+      statusEl.classList.add('is-error');
+      statusEl.textContent = `로딩 실패: ${SHEET_SRC} 파일을 확인하세요.`;
+    });
+
+    document.addEventListener('keydown', (event) => {
+      const dir = mapKeyToDir(event);
+      if (!dir) return;
+      event.preventDefault();
+      keys.add(dir);
+    });
+
+    document.addEventListener('keyup', (event) => {
+      const dir = mapKeyToDir(event);
+      if (!dir) return;
+      keys.delete(dir);
+    });
+
+    window.addEventListener('blur', () => keys.clear());
+
+    sheetImg.src = SHEET_SRC;
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

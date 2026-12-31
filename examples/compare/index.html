@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>4×4와 6×6 비교</title>
+<style>body{font:16px system-ui;background:#edf4f0;color:#223e34;margin:20px}main{max-width:850px;margin:auto}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}section{background:white;border-radius:12px;padding:14px;border:1px solid #b7cbbb}canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#e0eddb;border-radius:8px}button,select{padding:8px;margin:7px 3px}a{color:#205949}</style>
+<main><a href="../../index.html">← 메인</a><h1>4×4와 6×6 애니메이션</h1><p>같은 48×48 원본 칸을 144×144로 표시하고 한 바퀴를 0.8초로 맞춥니다.</p>
+<label>방향·동작 <select id="mode"><option value="0">아래 걷기</option><option value="1">왼쪽 걷기</option><option value="2">오른쪽 걷기</option><option value="3">위 걷기</option><option value="4">점프 (6×6)</option><option value="5">손짓 (6×6)</option></select></label><button id="play" disabled>재생</button><button id="stop" disabled>정지</button>
+<div class="cards"><section><h2>4×4 · 16칸</h2><canvas id="a" width="240" height="200"></canvas><p id="at">준비 중</p></section><section><h2>6×6 · 36칸</h2><canvas id="b" width="240" height="200"></canvas><p id="bt">준비 중</p></section></div><p id="status" role="status">이미지를 불러오는 중</p></main>
+<script>
+const $=id=>document.getElementById(id);const a=new Image(),b=new Image();
+let ready=false,running=false,start=0;
+function paint(id,img,row,col){const c=$(id),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=false;g.drawImage(img,col*48,row*48,48,48,48,28,144,144)}
+function render(t){if(ready){const m=Number($('mode').value),p=running?((t-start)%800+800)%800:0;const f4=Math.floor(p/200),f6=Math.floor(p/(800/6));paint('a',a,m<4?m:0,m<4?f4:0);paint('b',b,m,f6);$('at').textContent=m<4?'프레임 '+(f4+1)+'/4 · 200ms':'해당 동작 없음 — 대기';$('bt').textContent='프레임 '+(f6+1)+'/6 · 약 133ms'}requestAnimationFrame(render)}
+function check(){if(a.naturalWidth===192&&a.naturalHeight===192&&b.naturalWidth===288&&b.naturalHeight===288){ready=true;$('play').disabled=false;$('stop').disabled=false;$('status').textContent='준비 완료'}else if(a.complete&&b.complete){$('status').textContent='4×4는 192×192, 6×6은 288×288인지 확인하세요.'}}
+a.onload=check;b.onload=check;a.onerror=b.onerror=()=>{$('status').textContent='assets/sprites/ 이미지 경로를 확인하세요.'};
+a.src='../../assets/sprites/hero-walk.png';b.src='../../assets/sprites/hero-walk-6x6.png';
+$('play').onclick=()=>{running=true;start=performance.now()};$('stop').onclick=()=>{running=false};$('mode').onchange=()=>{start=performance.now()};requestAnimationFrame(render);
+</script>

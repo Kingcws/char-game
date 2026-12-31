@@ -1,15 +1,169 @@
-const canvas = document.getElementById("scene");
-const ctx = canvas.getContext("2d");
-const status = document.getElementById("status");
-const hero = new Image();
-hero.onload = () => {
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "#a6ce8d";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(hero, 272, 152, 96, 96);
-    status.textContent = "Canvas 이미지 출력 성공";
+const canvas = document.getElementById('sprite-canvas');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('canvas-status');
+
+const SHEET_SRC = '../../assets/sprites/hero-walk-custom.png';
+const EXPECTED_WIDTH = 192;
+const EXPECTED_HEIGHT = 128;
+
+// 원본 자르기 크기와 화면 출력 크기 분리
+const FRAME_WIDTH = 32;
+const FRAME_HEIGHT = 32;
+const DRAW_WIDTH = 96;
+const DRAW_HEIGHT = 96;
+
+// 행 순서: 아래(0), 왼쪽(1), 오른쪽(2), 위(3)
+const DIR_ROW = {
+  down: 0,
+  left: 1,
+  right: 2,
+  up: 3,
 };
-hero.onerror = () => {
-    status.textContent = "hero.png 경로를 확인하세요.";
-};
-hero.src = "../../assets/characters/hero.png";
+
+// 0~1: 대기(멈추면 0번), 2~5: 걷기 반복
+const IDLE_COL = 0;
+const WALK_COLS = [2, 3, 4, 5];
+const WALK_INTERVAL_MS = 140;
+const MOVE_SPEED = 180; // px/sec
+
+const sheetImg = new Image();
+let isReady = false;
+let x = Math.floor((canvas.width - DRAW_WIDTH) / 2);
+let y = Math.floor((canvas.height - DRAW_HEIGHT) / 2);
+let direction = 'down';
+let walkIndex = 0;
+let walkTimer = 0;
+let lastTime = 0;
+
+const keys = new Set();
+
+function getDirectionFromKeys() {
+  if (keys.has('up')) return 'up';
+  if (keys.has('down')) return 'down';
+  if (keys.has('left')) return 'left';
+  if (keys.has('right')) return 'right';
+  return null;
+}
+
+function mapKeyToDir(event) {
+  const key = event.key.toLowerCase();
+  const code = event.code;
+  if (key === 'arrowup' || key === 'w' || code === 'KeyW') return 'up';
+  if (key === 'arrowdown' || key === 's' || code === 'KeyS') return 'down';
+  if (key === 'arrowleft' || key === 'a' || code === 'KeyA') return 'left';
+  if (key === 'arrowright' || key === 'd' || code === 'KeyD') return 'right';
+  return null;
+}
+
+function update(dt) {
+  if (!isReady) return;
+
+  const activeDir = getDirectionFromKeys();
+  const isMoving = activeDir !== null;
+
+  if (isMoving) {
+    direction = activeDir;
+    const dist = MOVE_SPEED * dt;
+    if (activeDir === 'up') y -= dist;
+    if (activeDir === 'down') y += dist;
+    if (activeDir === 'left') x -= dist;
+    if (activeDir === 'right') x += dist;
+
+    const maxX = Math.max(0, canvas.width - DRAW_WIDTH);
+    const maxY = Math.max(0, canvas.height - DRAW_HEIGHT);
+    x = Math.max(0, Math.min(maxX, x));
+    y = Math.max(0, Math.min(maxY, y));
+
+    walkTimer += dt * 1000;
+    if (walkTimer >= WALK_INTERVAL_MS) {
+      walkTimer %= WALK_INTERVAL_MS;
+      walkIndex = (walkIndex + 1) % WALK_COLS.length;
+    }
+  } else {
+    walkIndex = 0;
+    walkTimer = 0;
+  }
+}
+
+function drawScene() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!isReady) return;
+
+  const isMoving = getDirectionFromKeys() !== null;
+  const col = isMoving ? WALK_COLS[walkIndex] : IDLE_COL;
+  const row = DIR_ROW[direction];
+
+  const sx = col * FRAME_WIDTH;
+  const sy = row * FRAME_HEIGHT;
+  const dx = Math.round(x);
+  const dy = Math.round(y);
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    sheetImg,
+    sx,
+    sy,
+    FRAME_WIDTH,
+    FRAME_HEIGHT,
+    dx,
+    dy,
+    DRAW_WIDTH,
+    DRAW_HEIGHT
+  );
+
+  const stateText = isMoving ? `걷기(${col}열)` : `대기(${col}열)`;
+  statusEl.textContent = `규격 ${EXPECTED_WIDTH}×${EXPECTED_HEIGHT} 확인 | ${direction}(${row}행) ${stateText} | 좌표 (${dx}, ${dy})`;
+}
+
+function loop(timestamp) {
+  const dt = lastTime ? Math.min(0.05, (timestamp - lastTime) / 1000) : 0;
+  lastTime = timestamp;
+
+  update(dt);
+  drawScene();
+  requestAnimationFrame(loop);
+}
+
+sheetImg.addEventListener('load', () => {
+  if (sheetImg.naturalWidth !== EXPECTED_WIDTH || sheetImg.naturalHeight !== EXPECTED_HEIGHT) {
+    isReady = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    statusEl.classList.remove('is-success');
+    statusEl.classList.add('is-error');
+    statusEl.textContent = `시트 크기 오류: 예상 ${EXPECTED_WIDTH}×${EXPECTED_HEIGHT}px, 실제 ${sheetImg.naturalWidth}×${sheetImg.naturalHeight}px`;
+    return;
+  }
+
+  isReady = true;
+  statusEl.classList.remove('is-error');
+  statusEl.classList.add('is-success');
+  drawScene();
+});
+
+sheetImg.addEventListener('error', () => {
+  isReady = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  statusEl.classList.remove('is-success');
+  statusEl.classList.add('is-error');
+  statusEl.textContent = `시트 로딩 실패: ${SHEET_SRC} 파일을 확인하세요.`;
+});
+
+document.addEventListener('keydown', (event) => {
+  const dir = mapKeyToDir(event);
+  if (!dir) return;
+  event.preventDefault();
+  keys.add(dir);
+});
+
+document.addEventListener('keyup', (event) => {
+  const dir = mapKeyToDir(event);
+  if (!dir) return;
+  keys.delete(dir);
+});
+
+window.addEventListener('blur', () => {
+  keys.clear();
+});
+
+sheetImg.src = SHEET_SRC;
+requestAnimationFrame(loop);

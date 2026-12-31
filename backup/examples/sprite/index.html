@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>스프라이트 애니메이션 - Canvas 기초</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="panel">
+    <header class="header">
+      <a class="back-link" href="../../index.html">← 메인 메뉴</a>
+      <h1>Canvas 스프라이트 그리기</h1>
+      <p class="desc">640×400 Canvas에 hero.png를 로딩한 뒤 픽셀 아트 선명도를 유지하며 그립니다.</p>
+    </header>
+
+    <canvas
+      id="sprite-canvas"
+      width="640"
+      height="400"
+      aria-label="스프라이트 캔버스"
+    ></canvas>
+
+    <p id="canvas-status" class="status" role="status" aria-live="polite">
+      hero.png 로딩 중...
+    </p>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>

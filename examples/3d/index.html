@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D 캐릭터 실습</title>
+<style>body{margin:0;background:#e8f1f5;color:#17324b;font:16px system-ui}main{max-width:1000px;margin:auto;padding:20px}#view{height: min(65vh,600px);min-height:280px;background:#d8e9f0;border-radius:12px;overflow:hidden}canvas{display:block}button,a{padding:8px;color:#16324f}#status{font-weight:bold}</style>
+<main><a href="../../index.html">← 메인으로</a><h1>3D 캐릭터 실습</h1><p>마우스 드래그: 시점 회전 · 휠: 확대/축소</p><div id="view"></div><p id="status">라이브러리 로딩 중…</p><p>WASD 또는 방향키로 이동</p><button id="reset">초기 위치</button></main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+const status=document.querySelector('#status');
+try{
+const THREE=await import('three');
+const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
+const view=document.querySelector('#view');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xc9e4ed);
+const camera=new THREE.PerspectiveCamera(48,1,.1,100);
+camera.position.set(6,4,7);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));view.append(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,1.1,0);controls.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x617b8f,2));
+const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(4,8,5);scene.add(light);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(12,12),new THREE.MeshStandardMaterial({color:0x8bb5b0}));floor.rotation.x=-Math.PI/2;scene.add(floor);
+scene.add(new THREE.GridHelper(12,12,0x6b9697,0x91bab1));
+function resize(){renderer.setSize(view.clientWidth,view.clientHeight);camera.aspect=view.clientWidth/view.clientHeight;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(view);resize();
+const robot=new THREE.Group();scene.add(robot);
+function mesh(geometry,color,x,y,z,parent=robot){const obj=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color}));obj.position.set(x,y,z);parent.add(obj);return obj;}
+mesh(new THREE.SphereGeometry(.36,24,16),0xf5be62,0,2.05,0);
+mesh(new THREE.BoxGeometry(.26,.1,.05),0x253d53,0,2.06,.34);
+mesh(new THREE.BoxGeometry(.75,.75,.42),0x29a59b,0,1.39,0);
+function limb(x,y,length,color){const joint=new THREE.Group();joint.position.set(x,y,0);robot.add(joint);mesh(new THREE.BoxGeometry(.2,length,.23),color,0,-length/2,0,joint);return joint;}
+const arms=[limb(-.49,1.71,.65,0x438ac7),limb(.49,1.71,.65,0x438ac7)];
+const legs=[limb(-.19,1.02,.98,0x365f88),limb(.19,1.02,.98,0x365f88)];
+const keys=new Set();const allowed=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'];
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(allowed.includes(k)){e.preventDefault();keys.add(k);}});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+addEventListener('blur',()=>keys.clear());document.addEventListener('visibilitychange',()=>{if(document.hidden)keys.clear();});
+document.querySelector('#reset').onclick=()=>{keys.clear();robot.position.set(0,0,0);robot.rotation.y=0;};
+const clock=new THREE.Clock();let phase=0;
+renderer.setAnimationLoop(()=>{
+const dt=Math.min(clock.getDelta(),.05);
+let x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
+let z=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
+const n=Math.hypot(x,z);if(n){x/=n;z/=n;robot.position.x=THREE.MathUtils.clamp(robot.position.x+x*2.4*dt,-5.3,5.3);robot.position.z=THREE.MathUtils.clamp(robot.position.z+z*2.4*dt,-5.3,5.3);robot.rotation.y=Math.atan2(x,z);phase+=dt*9;}
+const swing=n?Math.sin(phase)*.55:0;arms[0].rotation.x=swing;arms[1].rotation.x=-swing;legs[0].rotation.x=-swing;legs[1].rotation.x=swing;
+status.textContent=n?'걷기':'대기';controls.update();renderer.render(scene,camera);
+});
+}catch(error){status.textContent='오류: '+error.message+' — 인터넷, 파일 경로 또는 WebGL을 확인하세요.';console.error(error);}
+</script>
+</html>

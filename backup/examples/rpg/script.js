@@ -1,0 +1,1 @@
+// RPG Character Example Script

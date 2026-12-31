@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>쿼터뷰 MMORPG 캐릭터 움직임 실습</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+      background: #0b1120;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 880px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+    }
+
+    .desc {
+      font-size: 0.86rem;
+      color: #94a3b8;
+      margin-top: 0.2rem;
+    }
+
+    .btn {
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.86rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      border-color: #38bdf8;
+    }
+
+    #world-canvas {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 840 / 500;
+      border: 2px solid #475569;
+      border-radius: 10px;
+      background: #7aa899;
+      cursor: crosshair;
+      image-rendering: pixelated;
+    }
+
+    .hud-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      padding: 0.65rem 0.9rem;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      font-size: 0.86rem;
+      color: #cbd5e1;
+    }
+
+    .status-err {
+      color: #fca5a5;
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <header class="top-bar">
+      <div>
+        <h1>쿼터뷰 MMORPG 캐릭터 움직임</h1>
+        <p class="desc">바닥 클릭 이동 · 방향키 이동 · A 공격(칼질) · Space 점프 · 드랍 아이템 줍기</p>
+      </div>
+      <a class="btn" href="../../index.html">← 메인 메뉴</a>
+    </header>
+
+    <canvas id="world-canvas" width="840" height="500" aria-label="쿼터뷰 RPG 월드"></canvas>
+
+    <div class="hud-bar">
+      <span id="hud-info">로딩 중...</span>
+      <span id="loot-info">획득 아데나: 0 | 처치: 0</span>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('world-canvas');
+    const ctx = canvas.getContext('2d');
+    const hudInfo = document.getElementById('hud-info');
+    const lootInfo = document.getElementById('loot-info');
+
+    const SHEET_SRC = '../../assets/sprites/hero-8x8-action.png';
+    const CELL = 32;
+    const DRAW_SIZE = 72;
+    const WALK_ROW = { down: 0, left: 1, right: 2, up: 3 };
+    const JUMP_ROW = 4;
+    const SLASH_ROW = { down: 5, right: 6, left: 6, up: 7 };
+
+    const sheetImg = new Image();
+    let isReady = false;
+
+    const player = {
+      x: 340,
+      y: 265,
+      targetX: null,
+      targetY: null,
+      dir: 'down',
+      speed: 175,
+      hp: 100,
+      maxHp: 100,
+      walkFrame: 0,
+      walkTimer: 0,
+      isJumping: false,
+      jumpTimer: 0,
+      isSlashing: false,
+      slashTimer: 0,
+      adena: 0,
+      kills: 0,
+    };
+
+    const keys = new Set();
+    let waterTime = 0;
+    let lastTime = 0;
+    const floatingTexts = [];
+
+    const trees = [
+      { x: 110, y: 120, type: 'palm' },
+      { x: 745, y: 245, type: 'shore' },
+      { x: 165, y: 425, type: 'bush' },
+    ];
+
+    const monsters = [
+      { id: 1, name: '리자드맨 주술사', x: 470, y: 175, homeX: 470, homeY: 175, hp: 90, maxHp: 90, color: '#5c6b45', weapon: 'staff', phase: 0, hitFlash: 0, respawn: 0 },
+      { id: 2, name: '리자드맨 전사', x: 545, y: 195, homeX: 545, homeY: 195, hp: 80, maxHp: 80, color: '#993d3d', weapon: 'axe', phase: 1.7, hitFlash: 0, respawn: 0 },
+      { id: 3, name: '리자드맨 궁수', x: 385, y: 315, homeX: 385, homeY: 315, hp: 70, maxHp: 70, color: '#475569', weapon: 'bow', phase: 3.1, hitFlash: 0, respawn: 0 },
+    ];
+
+    const loots = [
+      { x: 295, y: 335, label: '아데나 (70)', type: 'adena', amount: 70 },
+      { x: 315, y: 310, label: '리자드맨의 궁수 투구', type: 'item', amount: 0 },
+    ];
+
+    // 사선 해안선 경계 (y가 해안선보다 아래면 얕은 물)
+    function isWater(x, y) {
+      const shoreY = 235 - (x - 200) * 0.16 + Math.sin(x * 0.02) * 14;
+      return y > shoreY;
+    }
+
+    function drawTerrain() {
+      // 모래 해변 기본 배경
+      const sandGrad = ctx.createLinearGradient(0, 0, 0, 260);
+      sandGrad.addColorStop(0, '#a89f78');
+      sandGrad.addColorStop(1, '#c9be93');
+      ctx.fillStyle = sandGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 모래 질감 점
+      ctx.fillStyle = 'rgba(110, 96, 62, 0.16)';
+      for (let i = 0; i < 90; i++) {
+        const sx = (i * 97) % canvas.width;
+        const sy = (i * 53) % 240;
+        ctx.fillRect(sx, sy, 4, 2);
+      }
+
+      // 얕은 물 영역 (쿼터뷰 사선 해안)
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height);
+      for (let gx = 0; gx <= canvas.width; gx += 20) {
+        const sy = 235 - (gx - 200) * 0.16 + Math.sin(gx * 0.02) * 14;
+        ctx.lineTo(gx, sy);
+      }
+      ctx.lineTo(canvas.width, canvas.height);
+      ctx.closePath();
+
+      const waterGrad = ctx.createLinearGradient(0, 140, 0, canvas.height);
+      waterGrad.addColorStop(0, '#9bc0a8');
+      waterGrad.addColorStop(0.5, '#7fb09f');
+      waterGrad.addColorStop(1, '#6c9c8e');
+      ctx.fillStyle = waterGrad;
+      ctx.fill();
+
+      // 물결 하이라이트
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 1.5;
+      for (let r = 0; r < 14; r++) {
+        const rx = ((r * 131 + waterTime * 18) % (canvas.width + 60)) - 30;
+        const ry = 210 + ((r * 47) % 260);
+        if (isWater(rx, ry)) {
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.quadraticCurveTo(rx + 18, ry - 4, rx + 36, ry);
+          ctx.stroke();
+        }
+      }
+
+      // 클릭 이동 목표 링
+      if (player.targetX !== null && player.targetY !== null) {
+        const pulse = 1 + Math.sin(waterTime * 8) * 0.15;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(player.targetX, player.targetY, 14 * pulse, 7 * pulse, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawHpBar(cx, topY, hp, maxHp) {
+      const w = 48;
+      const h = 5;
+      const ratio = Math.max(0, Math.min(1, hp / maxHp));
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(cx - w / 2 - 1, topY - 1, w + 2, h + 2);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(cx - w / 2, topY, w, h);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(cx - w / 2, topY, Math.round(w * ratio), h);
+    }
+
+    function drawTree(tree) {
+      ctx.save();
+      // 그림자
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(tree.x + 18, tree.y + 8, 36, 14, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (tree.type === 'palm') {
+        ctx.strokeStyle = '#5c462e';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(tree.x, tree.y);
+        ctx.quadraticCurveTo(tree.x - 10, tree.y - 45, tree.x + 6, tree.y - 82);
+        ctx.stroke();
+
+        ctx.fillStyle = '#3f6212';
+        for (let a = 0; a < 6; a++) {
+          const ang = (a / 6) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.ellipse(tree.x + 6 + Math.cos(ang) * 24, tree.y - 82 + Math.sin(ang) * 10, 24, 7, ang, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = '#5c4028';
+        ctx.fillRect(tree.x - 5, tree.y - 38, 10, 40);
+        ctx.fillStyle = '#365314';
+        ctx.beginPath();
+        ctx.arc(tree.x, tree.y - 52, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4d7c0f';
+        ctx.beginPath();
+        ctx.arc(tree.x - 12, tree.y - 58, 20, 0, Math.PI * 2);
+        ctx.arc(tree.x + 14, tree.y - 48, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawMonster(m) {
+      if (m.respawn > 0) return;
+      const bob = Math.sin(m.phase) * 2;
+
+      // 물 반사
+      if (isWater(m.x, m.y)) {
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.ellipse(m.x, m.y + 18, 13, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 바닥 그림자
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y + 2, 16, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(m.x, m.y + bob);
+
+      // 꼬리
+      ctx.strokeStyle = m.color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(6, -6);
+      ctx.quadraticCurveTo(22, -2, 26, -12);
+      ctx.stroke();
+
+      // 몸통
+      ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : m.color;
+      ctx.fillRect(-10, -34, 20, 26);
+      // 머리
+      ctx.fillRect(-8, -46, 16, 13);
+      // 눈
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-5, -42, 3, 3);
+      // 다리
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-8, -8, 6, 10);
+      ctx.fillRect(2, -8, 6, 10);
+
+      // 무기
+      if (m.weapon === 'staff') {
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-14, 2);
+        ctx.lineTo(-18, -52);
+        ctx.stroke();
+      } else if (m.weapon === 'bow') {
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(-12, -22, 14, Math.PI * 0.6, Math.PI * 1.4);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-18, -28, 8, 6);
+      }
+
+      ctx.restore();
+      drawHpBar(m.x, m.y - 56, m.hp, m.maxHp);
+    }
+
+    function drawPlayer() {
+      if (!isReady) return;
+
+      let row = WALK_ROW[player.dir];
+      let col = player.walkFrame;
+      let flipX = false;
+      let jumpOffset = 0;
+
+      if (player.isJumping) {
+        const p = Math.min(0.999, player.jumpTimer / 0.52);
+        jumpOffset = Math.sin(p * Math.PI) * 38;
+      }
+
+      if (player.isSlashing) {
+        const p = Math.min(0.999, player.slashTimer / 0.36);
+        row = SLASH_ROW[player.dir];
+        col = Math.floor(p * 8);
+        flipX = player.dir === 'left';
+      } else if (player.isJumping) {
+        const p = Math.min(0.999, player.jumpTimer / 0.52);
+        row = JUMP_ROW;
+        col = Math.floor(p * 8);
+      }
+
+      const px = Math.round(player.x);
+      const py = Math.round(player.y);
+
+      // 물 반사 효과
+      if (isWater(px, py)) {
+        ctx.save();
+        ctx.globalAlpha = 0.25;
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(px, py + 24 + jumpOffset * 0.3);
+        ctx.scale(flipX ? -1 : 1, -0.55);
+        ctx.drawImage(sheetImg, col * CELL, row * CELL, CELL, CELL, -DRAW_SIZE / 2, -DRAW_SIZE / 2, DRAW_SIZE, DRAW_SIZE);
+        ctx.restore();
+      }
+
+      // 그림자
+      const shadowScale = Math.max(0.55, 1 - jumpOffset / 70);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.beginPath();
+      ctx.ellipse(px, py + 2, 18 * shadowScale, 7 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 캐릭터 본체
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(px, py - Math.round(jumpOffset) - DRAW_SIZE / 2 + 6);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(sheetImg, col * CELL, row * CELL, CELL, CELL, -DRAW_SIZE / 2, -DRAW_SIZE / 2, DRAW_SIZE, DRAW_SIZE);
+      ctx.restore();
+
+      drawHpBar(px, py - DRAW_SIZE - jumpOffset - 6, player.hp, player.maxHp);
+    }
+
+    function drawLoot(item) {
+      // 바닥 아이템 아이콘
+      ctx.fillStyle = item.type === 'adena' ? '#facc15' : '#94a3b8';
+      ctx.fillRect(item.x - 5, item.y - 4, 10, 8);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(item.x - 5, item.y - 4, 10, 8);
+
+      // 리니지 스타일 흰 테두리 이름표
+      ctx.font = 'bold 12px "Noto Sans KR", sans-serif';
+      const padX = 8;
+      const textW = ctx.measureText(item.label).width;
+      const boxW = textW + padX * 2;
+      const boxH = 20;
+      const bx = Math.round(item.x - boxW / 2);
+      const by = Math.round(item.y - 28);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.fillRect(bx, by, boxW, boxH);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(bx, by, boxW, boxH);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(item.label, bx + padX, by + 14);
+    }
+
+    function performSlash() {
+      if (player.isSlashing || !isReady) return;
+      player.isSlashing = true;
+      player.slashTimer = 0;
+
+      // 근접 몬스터 타격 판정
+      monsters.forEach((m) => {
+        if (m.respawn > 0) return;
+        const dist = Math.hypot(m.x - player.x, m.y - player.y);
+        if (dist <= 78) {
+          const dmg = 25;
+          m.hp -= dmg;
+          m.hitFlash = 0.14;
+          floatingTexts.push({ x: m.x, y: m.y - 62, text: `-${dmg}`, life: 0.7, color: '#fde047' });
+          if (m.hp <= 0) {
+            m.respawn = 4.0;
+            player.kills += 1;
+            const dropAdena = 50 + Math.floor(Math.random() * 40);
+            loots.push({ x: m.x, y: m.y, label: `아데나 (${dropAdena})`, type: 'adena', amount: dropAdena });
+          }
+        }
+      });
+    }
+
+    function update(dt) {
+      waterTime += dt;
+
+      // 키보드 이동 우선, 없으면 클릭 목표 지점으로 이동
+      let dx = 0;
+      let dy = 0;
+      if (keys.has('up')) dy -= 1;
+      if (keys.has('down')) dy += 1;
+      if (keys.has('left')) dx -= 1;
+      if (keys.has('right')) dx += 1;
+
+      let isMoving = false;
+      if (dx !== 0 || dy !== 0) {
+        player.targetX = null;
+        player.targetY = null;
+        const len = Math.hypot(dx, dy);
+        player.x += (dx / len) * player.speed * dt;
+        player.y += (dy / len) * player.speed * dt;
+        isMoving = true;
+      } else if (player.targetX !== null && player.targetY !== null) {
+        const tx = player.targetX - player.x;
+        const ty = player.targetY - player.y;
+        const dist = Math.hypot(tx, ty);
+        if (dist <= 4) {
+          player.targetX = null;
+          player.targetY = null;
+        } else {
+          dx = tx / dist;
+          dy = ty / dist;
+          player.x += dx * player.speed * dt;
+          player.y += dy * player.speed * dt;
+          isMoving = true;
+        }
+      }
+
+      if (isMoving) {
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          player.dir = dx < 0 ? 'left' : 'right';
+        } else {
+          player.dir = dy < 0 ? 'up' : 'down';
+        }
+        player.x = Math.max(36, Math.min(canvas.width - 36, player.x));
+        player.y = Math.max(70, Math.min(canvas.height - 20, player.y));
+
+        player.walkTimer += dt;
+        if (player.walkTimer >= 0.09) {
+          player.walkTimer %= 0.09;
+          player.walkFrame = (player.walkFrame + 1) % 8;
+        }
+      } else {
+        player.walkFrame = 0;
+        player.walkTimer = 0;
+      }
+
+      if (player.isJumping) {
+        player.jumpTimer += dt;
+        if (player.jumpTimer >= 0.52) {
+          player.isJumping = false;
+          player.jumpTimer = 0;
+        }
+      }
+
+      if (player.isSlashing) {
+        player.slashTimer += dt;
+        if (player.slashTimer >= 0.36) {
+          player.isSlashing = false;
+          player.slashTimer = 0;
+        }
+      }
+
+      // 몬스터 배회 및 리스폰
+      monsters.forEach((m) => {
+        if (m.respawn > 0) {
+          m.respawn -= dt;
+          if (m.respawn <= 0) {
+            m.hp = m.maxHp;
+            m.x = m.homeX;
+            m.y = m.homeY;
+          }
+          return;
+        }
+        m.phase += dt * 2.4;
+        if (m.hitFlash > 0) m.hitFlash -= dt;
+        m.x = m.homeX + Math.sin(m.phase * 0.5) * 14;
+        m.y = m.homeY + Math.cos(m.phase * 0.4) * 8;
+      });
+
+      // 아이템 줍기
+      for (let i = loots.length - 1; i >= 0; i--) {
+        const item = loots[i];
+        if (Math.hypot(item.x - player.x, item.y - player.y) < 32) {
+          if (item.type === 'adena') player.adena += item.amount;
+          floatingTexts.push({ x: player.x, y: player.y - 78, text: `+${item.label}`, life: 0.9, color: '#86efac' });
+          loots.splice(i, 1);
+        }
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].y -= 26 * dt;
+        floatingTexts[i].life -= dt;
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+      }
+
+      hudInfo.textContent = `위치 (${Math.round(player.x)}, ${Math.round(player.y)}) | 방향: ${player.dir} | 클릭 이동 / 방향키 / A 공격 / Space 점프`;
+      lootInfo.textContent = `획득 아데나: ${player.adena} | 처치: ${player.kills}`;
+    }
+
+    function render() {
+      drawTerrain();
+
+      // Y좌표 기준 깊이 정렬(Depth Sorting)
+      const renderables = [];
+      trees.forEach((t) => renderables.push({ y: t.y, draw: () => drawTree(t) }));
+      monsters.forEach((m) => renderables.push({ y: m.y, draw: () => drawMonster(m) }));
+      renderables.push({ y: player.y, draw: drawPlayer });
+
+      renderables.sort((a, b) => a.y - b.y);
+      renderables.forEach((r) => r.draw());
+
+      loots.forEach(drawLoot);
+
+      floatingTexts.forEach((ft) => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x - 16, ft.y);
+        ctx.restore();
+      });
+    }
+
+    function loop(ts) {
+      const dt = lastTime ? Math.min(0.05, (ts - lastTime) / 1000) : 0;
+      lastTime = ts;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    canvas.addEventListener('click', (event) => {
+      const rect = canvas.getBoundingClientRect();
+      player.targetX = (event.clientX - rect.left) * (canvas.width / rect.width);
+      player.targetY = (event.clientY - rect.top) * (canvas.height / rect.height);
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowUp') { event.preventDefault(); keys.add('up'); }
+      if (event.key === 'ArrowDown') { event.preventDefault(); keys.add('down'); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); keys.add('left'); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); keys.add('right'); }
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!player.isJumping) {
+          player.isJumping = true;
+          player.jumpTimer = 0;
+        }
+      }
+      if (event.code === 'KeyA' || event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        performSlash();
+      }
+    });
+
+    document.addEventListener('keyup', (event) => {
+      if (event.key === 'ArrowUp') keys.delete('up');
+      if (event.key === 'ArrowDown') keys.delete('down');
+      if (event.key === 'ArrowLeft') keys.delete('left');
+      if (event.key === 'ArrowRight') keys.delete('right');
+    });
+
+    window.addEventListener('blur', () => keys.clear());
+
+    sheetImg.addEventListener('load', () => {
+      isReady = true;
+    });
+
+    sheetImg.addEventListener('error', () => {
+      hudInfo.classList.add('status-err');
+      hudInfo.textContent = `시트 로딩 실패: ${SHEET_SRC} 파일을 확인하세요.`;
+    });
+
+    sheetImg.src = SHEET_SRC;
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

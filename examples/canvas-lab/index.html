@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Canvas 좌표 실습</title>
+<style>body{font:16px system-ui;background:#edf4f0;color:#23433b;margin:24px}main{max-width:680px;margin:auto}canvas{display:block;width:100%;height:auto;border:1px solid #5b8b71;image-rendering:pixelated}label{display:block;margin:10px 0}button{padding:8px}a{color:#205949}</style>
+<main><a href="../../index.html">← 메인</a><h1>Canvas 좌표와 크기</h1><canvas id="stage" width="640" height="400"></canvas>
+<label>X <input id="x" type="range" min="0" max="592" value="272"> <span id="xt"></span></label>
+<label>Y <input id="y" type="range" min="0" max="352" value="152"> <span id="yt"></span></label>
+<label>출력 크기 <select id="size"><option>48</option><option selected>96</option><option>144</option></select></label>
+<button id="reset">초기화</button><p id="status" role="status">이미지 준비 중</p></main>
+<script>
+const $=id=>document.getElementById(id),c=$('stage'),g=c.getContext('2d'),hero=new Image();
+let ready=false,facing=1;
+const STEP=10;
+function draw(){
+ const s=Number($('size').value);
+ $('x').max=c.width-s;$('y').max=c.height-s;
+ const x=Math.max(0,Math.min(Number($('x').value),c.width-s)),y=Math.max(0,Math.min(Number($('y').value),c.height-s));
+ $('x').value=x;$('y').value=y;$('xt').textContent=x;$('yt').textContent=y;
+ g.fillStyle='#cde5c2';g.fillRect(0,0,c.width,c.height);g.strokeStyle='#a8c6a6';
+ for(let i=0;i<c.width;i+=40){g.beginPath();g.moveTo(i,0);g.lineTo(i,c.height);g.stroke()}
+ for(let i=0;i<c.height;i+=40){g.beginPath();g.moveTo(0,i);g.lineTo(c.width,i);g.stroke()}
+ if(ready){
+  g.save();g.imageSmoothingEnabled=false;
+  g.translate(x+s/2,y+s/2);g.scale(facing,1);
+  g.drawImage(hero,-s/2,-s/2,s,s);
+  g.restore();
+  g.strokeStyle='#bd7521';g.strokeRect(x,y,s,s);
+  $('status').textContent='원본 48×48 / 출력 '+s+'×'+s+' / 좌표 ('+x+', '+y+') / 방향키·WASD 이동 가능';
+ }
+}
+for(const id of ['x','y','size']) $(id).addEventListener('input',draw);
+$('reset').onclick=()=>{facing=1;$('size').value='96';$('x').max=544;$('y').max=304;$('x').value=272;$('y').value=152;draw()};
+document.addEventListener('keydown',e=>{
+ const k=e.key.toLowerCase(),code=e.code;
+ let dx=0,dy=0;
+ if(k==='arrowup'||k==='w'||code==='KeyW') dy=-STEP;
+ else if(k==='arrowdown'||k==='s'||code==='KeyS') dy=STEP;
+ else if(k==='arrowleft'||k==='a'||code==='KeyA'){dx=-STEP;facing=-1}
+ else if(k==='arrowright'||k==='d'||code==='KeyD'){dx=STEP;facing=1}
+ else return;
+ e.preventDefault();
+ $('x').value=Number($('x').value)+dx;
+ $('y').value=Number($('y').value)+dy;
+ draw();
+});
+hero.onload=()=>{ready=true;draw()};hero.onerror=()=>{$('status').textContent='hero.png 경로 확인'};
+hero.src='../../assets/characters/hero.png';draw();
+</script>

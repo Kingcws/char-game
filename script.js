@@ -1,27 +1,26 @@
-const statusEl = document.getElementById("status");
-const defaultMessage = "실습 메뉴에서 원하는 예제를 선택하세요.";
+const menuButtons = document.querySelectorAll('.menu-btn');
+const statusText = document.getElementById('status-text');
 
-if (statusEl) {
-  statusEl.textContent = defaultMessage;
-
-  document.querySelectorAll(".menu-btn").forEach((btn) => {
-    const desc = btn.dataset.desc;
-    if (!desc) return;
-
-    btn.addEventListener("mouseenter", () => {
-      statusEl.textContent = desc;
-    });
-
-    btn.addEventListener("focus", () => {
-      statusEl.textContent = desc;
-    });
-
-    btn.addEventListener("mouseleave", () => {
-      statusEl.textContent = defaultMessage;
-    });
-
-    btn.addEventListener("blur", () => {
-      statusEl.textContent = defaultMessage;
-    });
+menuButtons.forEach((btn) => {
+  btn.addEventListener('mouseenter', () => {
+    const title = btn.querySelector('.menu-title')?.textContent;
+    const href = btn.getAttribute('href');
+    if (statusText && title && href) {
+      statusText.textContent = `${title} → ${href}`;
+    }
   });
-}
+
+  btn.addEventListener('mouseleave', () => {
+    if (statusText) {
+      statusText.textContent = '원하는 메뉴를 클릭하거나 숫자 키(1~5)를 눌러 이동하세요.';
+    }
+  });
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const target = document.querySelector(`.menu-btn[data-key="${event.key}"]`);
+  if (target) {
+    window.location.href = target.getAttribute('href');
+  }
+});
